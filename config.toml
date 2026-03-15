@@ -1,0 +1,312 @@
+# config.toml — Gmail Recruiter Parser configuration
+# Uses TOML format (not JSON) so inline comments can document why each
+# pattern exists. Edit freely; all scripts load this at startup.
+
+version = 1   # Bump when making breaking schema changes
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [download]  Settings used by download_emails.py and update_emails.py
+# ─────────────────────────────────────────────────────────────────────────────
+[download]
+
+# Gmail search query used to pre-filter messages server-side before downloading.
+# Broad keywords are intentional — over-fetch here, filter precisely in
+# parse_recruiters.py so you don't have to re-download when tuning patterns.
+gmail_query = '"recruiter" OR "hiring" OR "opportunity" OR "role" OR "position" OR "job opening" OR "staffing" OR "engineer" OR "developer" OR "software" OR "talent"'
+
+# Default output directory for emails.json (overridable via --output-dir flag).
+output_dir = "."
+
+# Number of messages to fetch full content for per batch HTTP request.
+# 10 is a safe default — Gmail treats each item as a concurrent request against
+# the per-user quota, so large batches trigger "Too many concurrent requests".
+# Lower to 5 if you still see 429s; raise to 15 only if downloads are very slow.
+fetch_batch_size = 10
+
+# Maximum characters of email body to store in emails.json per message.
+# Recruiter signals are almost always in the first few paragraphs, so
+# 5000 chars is typically sufficient.  Set to 0 to store full bodies
+# (larger cache file, but preserves everything).
+max_body_chars = 0
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [scoring]  Minimum score thresholds
+# ─────────────────────────────────────────────────────────────────────────────
+[scoring]
+
+# Emails below this threshold are discarded entirely.
+min_score = 2
+
+# Confidence tier boundaries (score → tier label used in output).
+# low = [min_score, medium_threshold)
+# medium = [medium_threshold, high_threshold)
+# high = [high_threshold, ∞)
+medium_threshold = 6
+high_threshold = 12
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [keywords]  Recruiter signal patterns
+# Each entry is a list of [score, regex_pattern] pairs.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[keywords]
+
+# Strong positive signals — personal outreach language, explicit recruiter
+# identity, or concrete job details.  Worth 3-4 pts each.
+strong_positive = [
+    # Personal outreach language
+    [4, "\\b(?:i|we)\\s+(?:came across|found|saw|noticed)\\s+your\\s+(?:profile|resume|background|experience)\\b"],
+    [4, "\\b(?:i\\'?ve|we\\'?ve|i have|we have)\\s+(?:seen|found|come across|been following)\\s+your\\b"],
+    [4, "\\b(?:i\\'?m|we\\'?re|i am|we are)\\s+(?:reaching out|contacting you|writing to you)\\b"],
+    [4, "\\bi\\s+wanted\\s+to\\s+send\\s+you\\b"],
+    [4, "\\bwould\\s+you\\s+be\\s+(?:interested|open)\\s+(?:in|to)\\b"],
+    [4, "\\bare\\s+you\\s+(?:open|interested|available)\\s+(?:to|for)\\b"],
+    [4, "\\bopen\\s+to\\s+(?:considering|exploring|discussing|hearing about)\\s+(?:a|an)?\\s*(?:new)?\\s*(?:role|position|opportunity)\\b"],
+    [4, "\\b(?:i|we)\\'?ve\\s+got\\s+(?:a|an|some)\\s+(?:role|position|opportunity|opening)"],
+    [4, "\\b(?:i|we)\\s+have\\s+(?:a|an|multiple|several)\\s+(?:role|position|opportunity|opening)"],
+    [4, "\\b(?:my|our)\\s+client(?:s)?\\b"],
+    [4, "\\b(?:good|great)\\s+fit\\s+for\\s+you\\b"],
+    # Recruiter identity
+    [4, "\\bi\\'?m\\s+a\\s+recruiter\\b"],
+    [4, "\\b(?:recruitment|recruiting)\\s+(?:agency|firm|company)\\b"],
+    [4, "\\bwe\\s+hire\\s+(?:the\\s+)?(?:engineering|product|tech|software)\\b"],
+    [4, "\\btalent\\s+(?:acquisition|partner|specialist|sourcer)\\b"],
+    [3, "\\b(?:technical\\s+)?recruiter\\s+(?:at|with|for)\\b"],
+    [3, "\\brecruiting\\s+(?:engineering|backend|frontend|full\\s*stack)\\b"],
+    [3, "\\bstaffing\\b"],
+    [3, "\\bheadhunter\\b"],
+    # Job details with specifics
+    [3, "\\b(?:salary|compensation|comp)\\s*(?:range|:|\\s*is\\s*)\\$?\\d{2,3}"],
+    [3, "\\$\\d{2,3}(?:,\\d{3})?k?\\s*[-–]\\s*\\$?\\d{2,3}(?:,\\d{3})?k?"],
+    [3, "\\bseries\\s+[a-e]\\b"],
+    [3, "\\b(?:i\\'?d|we\\'?d|i would|we would)\\s+(?:be\\s+)?(?:love|happy|like)\\s+to\\s+(?:hop\\s+on|jump\\s+on|connect|chat|discuss|talk|speak)\\b"],
+    [3, "\\b(?:hop|jump)\\s+on\\s+(?:the\\s+)?(?:phone|call)\\b"],
+    [3, "\\bif\\s+you\\'?re\\s+(?:looking|interested|open)\\b"],
+    [3, "\\blet\\s+me\\s+know\\s+if\\s+you\\'?re\\s+(?:interested|open|available)\\b"],
+    [2, "\\b(?:remote|hybrid|onsite|on-site|in\\s*office)[\\s,.]"],
+    [2, "\\bjob\\s+(?:description|details|spec)\\b"],
+    [2, "\\bequity\\s+and\\s+benefits\\b"],
+]
+
+# Moderate signals — general job/hiring language that is common in recruiter
+# emails but also appears in newsletters and job boards.  Worth 1-2 pts each.
+moderate_positive = [
+    [2, "\\bopportunity\\b"],
+    [2, "\\bopen\\s+roles?\\b"],
+    [2, "\\b(?:staff|senior|sr\\.?|principal|lead)\\s+(?:fe|frontend|backend|full\\s*stack|engineer|developer)\\b"],
+    [2, "\\brole\\s+working\\s+in\\s+(?:typescript|javascript|react|python|go|java)\\b"],
+    [2, "\\brole(?:s)?\\s+for\\s+(?:engineering|backend|frontend|full\\s*stack|sr\\.?|senior|staff|principal)"],
+    [2, "\\b(?:engineer|developer|architect)\\b.*\\brole\\b"],
+    [2, "\\b(?:position|opening)s?\\b.*\\b(?:engineer|developer|architect)\\b"],
+    [2, "\\bhiring\\b"],
+    [2, "\\bworking\\s+with\\s+(?:startups|companies|clients)\\b"],
+    [2, "\\bscaling\\s+their\\s+team"],
+    [2, "\\b(?:join|joining)\\s+(?:our\\s+)?team\\b"],
+    [1, "\\b(?:resume|cv)\\b"],
+    [1, "\\binterview\\b"],
+    [1, "\\bcandidate\\b"],
+]
+
+# Negative signals — promotional, transactional, or automated content.
+# Reduce score by the given amount.
+negative = [
+    [-1, "\\bunsubscribe\\b"],
+    [-2, "\\bemail\\s+preferences\\b"],
+    [-2, "\\bview\\s+in\\s+browser\\b"],
+    [-2, "\\bmanage\\s+(?:your\\s+)?(?:notifications|subscriptions|preferences|settings)\\b"],
+    [-5, "\\b(?:receipt|invoice|payment|billing|subscription)\\b.*\\b(?:confirm|paid|charged|renew)\\b"],
+    [-5, "\\bsecurity\\s+alert\\b"],
+    [-5, "\\bpassword\\s+(?:reset|changed|updated)\\b"],
+    [-4, "\\bverif(?:y|ication)\\s+(?:your|code|email)\\b"],
+    [-4, "\\bwelcome\\s+to\\s+(?:your|the)\\s+(?:trial|plan|subscription)\\b"],
+    [-3, "\\brelease\\s+notes?\\b"],
+    [-3, "\\bchangelog\\b"],
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [keywords.remote]  Remote-work signal keywords (for track classification)
+# ─────────────────────────────────────────────────────────────────────────────
+[keywords.remote]
+patterns = [
+    "\\bfully\\s+remote\\b",
+    "\\b100%\\s+remote\\b",
+    "\\bwork\\s+from\\s+(?:home|anywhere)\\b",
+    "\\bremote(?:-first|-only|\\s+first|\\s+only)\\b",
+    "\\bremote\\s+(?:role|position|opportunity|friendly)\\b",
+    "\\bwork\\s+remotely\\b",
+    "\\banywhere\\s+in\\s+(?:the\\s+)?(?:us|usa|united\\s+states|world)\\b",
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [keywords.onsite]  Onsite/hybrid signal keywords
+# ─────────────────────────────────────────────────────────────────────────────
+[keywords.onsite]
+patterns = [
+    "\\bon[-\\s]?site\\b",
+    "\\bin[-\\s]?office\\b",
+    "\\bhybrid\\b",
+    "\\bin\\s+(?:new\\s+york|san\\s+francisco|seattle|austin|chicago|boston|los\\s+angeles|denver)\\b",
+    "\\boffice\\s+(?:days?|presence|required)\\b",
+    "\\brelocation\\b",
+    "\\bmust\\s+be\\s+(?:local|in\\s+the\\s+area|based\\s+in)\\b",
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [exclusions]  Patterns that auto-reject a message before scoring
+# ─────────────────────────────────────────────────────────────────────────────
+[exclusions]
+
+# Sender address patterns that indicate automated/system mail.
+# These are matched against the full From address (case-insensitive).
+# Note: allowed_senders below can override these blocks.
+blocked_sender_patterns = [
+    "noreply@",
+    "no-reply@",
+    "do-not-reply@",
+    "donotreply@",
+    "notifications?-noreply@",
+    "alerts?-noreply@",
+    "billing@",
+    "billing-noreply@",
+    "payments?@",
+    "invoice@",
+    "security@",
+    "security-noreply@",
+    "support-noreply@",
+    "help-noreply@",
+    "announce(?:ments?)?-noreply@",
+    "digest-noreply@",
+    "updates?-noreply@",
+    "mailer-daemon@",
+    # LinkedIn automated digests — allowed_sender_patterns lets linkedin.com through,
+    # but these specific addresses are never human recruiters
+    "jobs-listings@linkedin\\.com",
+    "jobalerts-noreply@linkedin\\.com",
+    "jobalerts@linkedin\\.com",
+    "jobs-noreply@linkedin\\.com",
+    "messaging-digest-noreply@linkedin\\.com",
+    "linkedin-jobs@",
+    # Wellfound job newsletters — mass sends, not personal outreach
+    "newsletters@.*wellfound\\.com",
+]
+
+# Senders matching these patterns are always allowed, even if they also
+# match a blocked_sender_patterns entry.
+allowed_sender_patterns = [
+    # Note: "@linkedin.com$" intentionally omitted — too broad, overrides
+    # specific LinkedIn automated address blocks above. InMail addresses
+    # (inmail-hit-reply@linkedin.com) don't match any blocked patterns so
+    # they pass through fine without an explicit allow.
+    "recruit",
+    "talent",
+    "staffing",
+    "careers?@",
+    "team@.*recruit",
+    "hello@.*recruit",
+    "@.*recruit.*\\.com$",
+]
+
+# Email domains that are never recruiters (developer tools, billing, etc.).
+blocked_domains = [
+    "github.com",
+    "sentry.io",
+    "figma.com",
+    "notion.so",
+    "discord.com",
+    "heroku.com",
+    "postman.com",
+    "gusto.com",
+    "paypal.com",
+    "amazon.com",
+    "edx.org",
+    "boot.dev",
+    "numbeo.com",
+    "anthropic.com",
+    "linear.app",
+    "accounts.google.com",
+    "mail.google.com",
+    "stripe.com",
+    "vercel.com",
+    "netlify.com",
+    # ATS / recruiting platforms — automated confirmations, not human outreach
+    "greenhouse.io",
+    "lever.co",
+    "workday.com",
+    "smartrecruiters.com",
+    "icims.com",
+    "taleo.net",
+    "bamboohr.com",
+    "jobvite.com",
+    "myworkdayjobs.com",
+    "successfactors.com",
+    # Job boards
+    "indeed.com",
+    "glassdoor.com",
+    "dice.com",
+    "ziprecruiter.com",
+    "monster.com",
+    "careerbuilder.com",
+    "simplyhired.com",
+    "builtin.com",
+    # Newsletter / digest senders
+    "substack.com",
+    "mailchimp.com",
+    "sendgrid.net",
+    "constantcontact.com",
+]
+
+# Subject line patterns that identify automated application-status emails.
+# These are "your application was received" / "interview scheduled" type mails
+# from ATS systems — not human recruiter outreach.
+blocked_subject_patterns = [
+    "\\bapplication\\s+(?:received|submitted|confirmed)\\b",
+    "\\bthank\\s+you\\s+for\\s+(?:your\\s+)?(?:applying|application)\\b",
+    "\\byour\\s+application\\s+to\\b",
+    "\\bwe\\s+received\\s+your\\s+application\\b",
+    "\\binterview\\s+(?:invitation|scheduled|confirmed|reminder)\\b",
+    "\\bscheduled\\s+interview\\b",
+    "\\bautomated\\s+message\\b",
+    "\\bdo\\s+not\\s+reply\\b",
+    "\\bnewsletter\\b",
+    "\\bweekly\\s+digest\\b",
+    "\\bjob\\s+alerts?\\b",
+    "\\bjobs\\s+you\\s+might\\s+like\\b",
+    "\\brecommended\\s+jobs\\b",
+    "\\bnew\\s+jobs\\s+for\\s+you\\b",
+    # LinkedIn Job Alert subject variants
+    "\\byour\\s+job\\s+alert\\s+for\\b",
+    "\\bnew\\s+jobs\\s+(?:for|matching)\\b",
+    "\\bjobs\\s+matching\\b",
+    "\\d+\\s+new\\s+\\w+\\s+jobs\\b",
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# [domains]  Known recruiter / staffing agency domain fragments
+# Presence of these in the sender's domain adds confidence (bonus points).
+# ─────────────────────────────────────────────────────────────────────────────
+[domains]
+
+known_recruiter_domains = [
+    "singlesprout",
+    "archesrecruitment",
+    "kforce",
+    "roberthalf",
+    "hays",
+    "michaelpage",
+    "randstad",
+    "adecco",
+    "spherion",
+    "insight",
+    "talentify",
+    "staffmark",
+    "apex",
+    "techrecruit",
+    "hiretechtalent",
+]

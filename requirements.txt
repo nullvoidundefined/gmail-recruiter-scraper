@@ -1,0 +1,8 @@
+google-auth-oauthlib==1.2.0
+google-auth-httplib2==0.2.0
+google-api-python-client==2.111.0
+# TOML parsing — tomllib is built-in on Python 3.11+; tomli is the backport
+# for Python 3.8–3.10.  Install it unconditionally so the scripts work on
+# either version without branching in requirements.
+tomli==2.0.1
+pytest>=8.0
